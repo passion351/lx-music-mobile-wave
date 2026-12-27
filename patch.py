@@ -15,13 +15,14 @@ def edit(rel, fn):
     print("patched", rel)
 
 
-# 1. AndroidManifest.xml: RECORD_AUDIO permission
+# 1. AndroidManifest.xml: RECORD_AUDIO + MODIFY_AUDIO_SETTINGS permissions
 edit(
     "android/app/src/main/AndroidManifest.xml",
     lambda s: s.replace(
         '<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />',
         '<uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />\n'
-        '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+        '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+        '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
         1,
     ),
 )
@@ -38,6 +39,19 @@ def patch_main(s):
         "packages.add(new UserApiPackage());",
         "packages.add(new UserApiPackage());\n"
         "          packages.add(new WaveVisualizerPackage());",
+        1,
+    )
+    s = s.replace(
+        "import cn.toside.music.mobile.visualizer.WaveVisualizerPackage;",
+        "import cn.toside.music.mobile.visualizer.WaveVisualizerPackage;\n"
+        "import cn.toside.music.mobile.visualizer.AudioSessionTracker;",
+        1,
+    )
+    assert "public void onCreate() {\n    super.onCreate();" in s
+    s = s.replace(
+        "public void onCreate() {\n    super.onCreate();",
+        "public void onCreate() {\n    super.onCreate();\n"
+        "    AudioSessionTracker.init(this);",
         1,
     )
     return s

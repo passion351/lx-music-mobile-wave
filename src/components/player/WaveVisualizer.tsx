@@ -1,5 +1,6 @@
-import { memo, useEffect, useState } from 'react'
+import { memo, useCallback, useEffect, useState } from 'react'
 import {
+  AppState,
   PermissionsAndroid,
   Platform,
   requireNativeComponent,
@@ -29,44 +30,52 @@ const NativeWaveVisualizer =
     ? requireNativeComponent<NativeWaveVisualizerProps>('LXWaveVisualizer')
     : null
 
-let permissionChecked = false
-let permissionGrantedCache = false
+let permissionPrompted = false
 
 const WaveVisualizer = memo(({ playing, progress, barColor = '#FFFFFF', style }:
 WaveVisualizerProps) => {
-  const [granted, setGranted] = useState(permissionGrantedCache)
+  const [granted, setGranted] = useState(false)
 
-  useEffect(() => {
+  const syncPermission = useCallback((allowPrompt: boolean) => {
     if (Platform.OS !== 'android') return
-    if (permissionChecked) {
-      setGranted(permissionGrantedCache)
-      return
-    }
-    permissionChecked = true
     PermissionsAndroid.check(PermissionsAndroid.PERMISSIONS.RECORD_AUDIO)
       .then(async(hasPerm) => {
         if (hasPerm) {
-          permissionGrantedCache = true
           setGranted(true)
           return
         }
+        if (!allowPrompt || permissionPrompted) {
+          setGranted(false)
+          return
+        }
+        permissionPrompted = true
         const res = await PermissionsAndroid.request(
           PermissionsAndroid.PERMISSIONS.RECORD_AUDIO,
           {
             title: '音频频谱权限',
             message: '仅用于读取播放器实时频谱以展示进度条律动效果，不会进行录音。',
             buttonPositive: '允许',
-            buttonNegative: '拒绝',
+            buttonNegative: '暂不',
           },
         )
-        permissionGrantedCache = res === PermissionsAndroid.RESULTS.GRANTED
-        setGranted(permissionGrantedCache)
+        setGranted(res === PermissionsAndroid.RESULTS.GRANTED)
       })
       .catch(() => {
-        permissionGrantedCache = false
         setGranted(false)
       })
   }, [])
+
+  useEffect(() => {
+    syncPermission(true)
+    // Re-check when returning to foreground, e.g. after granting the
+    // microphone permission in system settings.
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncPermission(false)
+    })
+    return () => {
+      subscription.remove()
+    }
+  }, [syncPermission])
 
   if (!NativeWaveVisualizer) return null
 
